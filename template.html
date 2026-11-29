@@ -573,11 +573,11 @@ function openDetail(i, back) {
     <div class="sec-title">いまの状況</div>
     <table>
       <tr><td>今の最安値</td><td>${yen(i.now)}</td></tr>
+      <tr><td>ワールド取引所で得になる値段</td><td style="white-space:nowrap"><b style="color:var(--kina);font-size:16px">${yen(worldAt(i.now))}</b> より上</td></tr>
       <tr><td>出品数</td><td>${i.lst}</td></tr>
       <tr><td>24時間前</td><td>${yen(i.a24)}（${pct(i.c24)}）</td></tr>
       <tr><td>7日前</td><td>${yen(i.f7)}（${pct(i.c7)}）</td></tr>
       <tr><td>直近72時間の中央値</td><td>${yen(i.m72)}</td></tr>
-      <tr><td>ワールド取引所で、今の最安値と同じ手取りになる値段</td><td>${yen(worldAt(i.now))}</td></tr>
       <tr><td>買い時の目安（直近3日で安い方から20%）</td><td>${yen(i.q20)}</td></tr>
     </table>
     <div class="actions" style="margin-top:10px"><button class="btn small" id="dlgWatch">ほしい物に登録</button></div>`;
