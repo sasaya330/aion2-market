@@ -531,13 +531,13 @@ function openCraft(key) {
   const pctx = v => v == null ? '-' : Math.round(v * 100) + '%';
   document.getElementById('dlgBody').innerHTML = `<button class="close" id="dlgClose">閉じる</button>
     <h2>${esc(c[0])}</h2>${chartBtn(key)}
-    <div class="note">${esc(c[1])}・製作熟練度100が前提・費用合計 ${yen(c[2])}（取引所の最安値 ${yen(c[3])}）</div>
+    <div class="note">${esc(c[1])}・製作熟練度100が前提・費用合計 ${yen(c[2])}（取引所の最安値 ${yen(c[3])}）${steps.some(s => s.mats.some(m => m.spike)) ? '・品薄の材料は、ふだんの値段で計算しています' : ''}</div>
     <div class="rule">大成功（次の段階の品ができる）を重ねて、最後の品を1個作るまでの<b style="display:inline">平均</b>です。運が悪いと何倍もかかります。</div>
     ${steps.map((s, n) => `<div class="sec-title">${n + 1}. ${esc(s.name)} を約${Math.round(s.attempts)}回作る（費用 ${yen(s.cost)}）</div>
       <div class="note">成功率 ${pctx(s.success)}・大成功 ${pctx(s.combo)}${s.mastery ? '・必要熟練度 ' + s.mastery : ''}</div>
       <div class="scroll"><table class="grid mats"><tr><th>材料</th><th>1回</th><th>合計</th><th>単価</th><th>小計</th><th>手に入れ方</th></tr>
       ${s.mats.map(m => `<tr><td>${plink(m.name)}</td><td>${m.per ?? '-'}</td><td>${m.exp == null ? '-' : Math.round(m.exp)}</td><td>${yen(m.unit)}</td><td>${yen(m.sub)}</td>
-        <td style="text-align:left">${esc(METHOD[m.method] || m.method || '')}${m.via && m.via.filter(Boolean).length ? '（' + m.via.filter(Boolean).map(esc).join('・') + 'から）' : ''}</td></tr>`).join('')}
+        <td style="text-align:left">${esc(METHOD[m.method] || m.method || '')}${m.via && m.via.filter(Boolean).length ? '（' + m.via.filter(Boolean).map(esc).join('・') + 'から）' : ''}${m.spike ? `<div class="note" style="margin:2px 0 0">今は品薄で最安値 ${yen(m.spike)}（ふだんの値段で計算）</div>` : ''}</td></tr>`).join('')}
       </table></div>`).join('')}`;
   const dlg = document.getElementById('dlg');
   if (!dlg.open) dlg.showModal();

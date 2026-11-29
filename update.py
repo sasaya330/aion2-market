@@ -174,6 +174,38 @@ def is_current(recipes):
     return bool(recipes) and all(isinstance(v, dict) for v in recipes.values())
 
 
+SPIKE = 10  # 材料の最安値がふだん（過去3日の中央値）の何倍を超えたら、一時的な品薄とみなすか
+
+
+def reprice(details, price_of, usual_of):
+    """製作の内訳を今の相場で計算し直し、品目ごとの合計費用を返す。{品目ID: 合計}
+    取引所で買う材料は毎時の最安値を使う。ふだんの10倍を超えていたら一時的な品薄とみなし、ふだんの値段で
+    計算して、今の最安値を spike に残す（2026/11/30 0時台に職人の精錬石が約2千万になり、全品の費用が7億を超えた）。
+    足し方は相場サイトと同じ：各段の費用＝材料の小計の合計、合計＝各段の費用の合計、
+    各段の光る品1個の平均費用（tcost）＝そこまでの費用の合計÷次の段の回数（最上段は合計）。"""
+    totals = {}
+    for top, steps in details.items():
+        if not steps or not all(s.get('attempts') for s in steps):
+            continue  # 古い形の控え
+        run = 0
+        for n, s in enumerate(steps):
+            for m in s['mats']:
+                m.pop('spike', None)
+                if m.get('method') != 'buy' or m.get('exp') is None:
+                    continue  # 材料から作る分は、相場サイトの試算のまま
+                now = price_of.get(str(m.get('key'))) or m.get('unit')
+                usual = usual_of(str(m.get('key')))
+                if now and usual and now > usual * SPIKE:
+                    m['spike'], now = now, usual
+                if now:
+                    m['unit'], m['sub'] = now, round(m['exp'] * now)
+            s['cost'] = sum(m['sub'] for m in s['mats'])
+            run += s['cost']
+            s['tcost'] = run / steps[n + 1]['attempts'] if n + 1 < len(steps) else run
+        totals[top] = run
+    return totals
+
+
 def step_rows(details, price_of, key_of):
     """下のレア度の製作を、光る品を1個作るまでの損得で見る（個人用アプリの collector.py と同じ計算）。
     1段目は普通の品ができ、大成功（約25%）なら光る品。2段目からは前の段の光る品を土台にして、
@@ -311,15 +343,18 @@ def main():
         hist_out[k] = [x for p in pts for x in (round((p[0] - t0.timestamp()) / 3600, 2), p[1], p[2])]
     rows.sort(key=lambda r: (r['sec'], r['cat'], r['ja']))
 
+    price_of = {str(i['item_key']): i['price'] for i in items if i['listed'] and i['price']}
+    recent = {k: [p[1] for p in v if p[0] > stamp - 72 * 3600] for k, v in history.items()}
+    totals = reprice(details, price_of, lambda k: st.median(recent[k]) if recent.get(k) else None)
     craft_rows = []
     for t in crafts.get('targets', []):
+        t['cost'] = totals.get(str(t['target_key']), t['cost'])  # 内訳と見出しの費用をそろえる
         mp = t.get('market_price')
         net = mp * (1 - SELL_FEE - LIST_FEE) - t['cost'] if mp else None
         craft_rows.append([names.get(str(t['target_key'])) or t['name'], SKILL_JA.get(t['skill'], t['skill']),
                            round(t['cost']), mp, t.get('listings'), round(net) if net is not None else None,
                            str(t['target_key'])])
     craft_rows.sort(key=lambda r: r[5] if r[5] is not None else -1e18, reverse=True)
-    price_of = {str(i['item_key']): i['price'] for i in items if i['listed'] and i['price']}
     craft_cost = {str(t['target_key']): t['cost'] for t in crafts.get('targets', [])}
     dragon_recipes, dragon = dragon_rows(names, price_of, craft_cost, load_previous('dragon.json'), refresh)
 
