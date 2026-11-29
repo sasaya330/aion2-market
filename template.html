@@ -106,6 +106,9 @@ dialog::backdrop { background: rgba(0,0,0,.5); }
 table.grid td, table.grid th { white-space: nowrap; font-size: 13px; padding: 7px 8px; }
 table.grid td:nth-child(2) { white-space: normal; min-width: 150px; text-align: left; }
 table.grid td:nth-child(3), table.grid th:nth-child(3) { text-align: left; }
+/* 製作・真龍王の内訳の表：数字は右、材料名と手に入れ方は左にそろえる（上の2列目・3列目の指定は品目一覧用） */
+table.grid.mats td, table.grid.mats th { text-align: right; white-space: nowrap; min-width: 0; }
+table.grid.mats td:first-child, table.grid.mats th:first-child, table.grid.mats td:last-child, table.grid.mats th:last-child { text-align: left; }
 table.grid tr[data-k] { cursor: pointer; }
 table.grid tr[data-k]:hover, tr[data-craft]:hover, tr[data-dragon]:hover { background: var(--chip); }
 th.sortable { cursor: pointer; text-decoration: underline dotted; }
@@ -532,7 +535,7 @@ function openCraft(key) {
     <div class="rule">大成功（次の段階の品ができる）を重ねて、最後の品を1個作るまでの<b style="display:inline">平均</b>です。運が悪いと何倍もかかります。</div>
     ${steps.map((s, n) => `<div class="sec-title">${n + 1}. ${esc(s.name)} を約${Math.round(s.attempts)}回作る（費用 ${yen(s.cost)}）</div>
       <div class="note">成功率 ${pctx(s.success)}・大成功 ${pctx(s.combo)}${s.mastery ? '・必要熟練度 ' + s.mastery : ''}</div>
-      <div class="scroll"><table class="grid"><tr><th>材料</th><th>1回</th><th>合計</th><th>単価</th><th>小計</th><th>手に入れ方</th></tr>
+      <div class="scroll"><table class="grid mats"><tr><th>材料</th><th>1回</th><th>合計</th><th>単価</th><th>小計</th><th>手に入れ方</th></tr>
       ${s.mats.map(m => `<tr><td>${plink(m.name)}</td><td>${m.per ?? '-'}</td><td>${m.exp == null ? '-' : Math.round(m.exp)}</td><td>${yen(m.unit)}</td><td>${yen(m.sub)}</td>
         <td style="text-align:left">${esc(METHOD[m.method] || m.method || '')}${m.via && m.via.filter(Boolean).length ? '（' + m.via.filter(Boolean).map(esc).join('・') + 'から）' : ''}</td></tr>`).join('')}
       </table></div>`).join('')}`;
@@ -548,7 +551,7 @@ function openDragon(key) {
   document.getElementById('dlgBody').innerHTML = `<button class="close" id="dlgClose">閉じる</button>
     <h2>${esc(r.name)}</h2>${chartBtn(key)}
     <div class="note">材料費 ${yen(r.cost)}${r.complete ? '' : '（値段不明の材料あり）'}・取引所の最安値 ${r.price ? yen(r.price) : '出品なし'}</div>
-    <div class="scroll"><table class="grid"><tr><th>材料</th><th>数</th><th>単価</th><th>小計</th><th>値段の出どころ</th></tr>
+    <div class="scroll"><table class="grid mats"><tr><th>材料</th><th>数</th><th>単価</th><th>小計</th><th>値段の出どころ</th></tr>
     ${r.mats.map(m => `<tr><td>${plink(m[0])}</td><td>${m[1]}</td><td>${yen(m[2])}</td><td>${yen(m[4])}</td><td style="text-align:left">${esc(SRC[m[3]] || m[3])}</td></tr>`).join('')}
     </table></div>
     ${r.series === '真龍王' ? `<p class="note" style="margin-top:8px">失敗も含めた平均の目安：成功率67.5%なら 約${yen(r.cost / 0.675)}（成功率はネックレスの値。部位や熟練度で変わります）。作るたびに約25%の確率で大成功し、光る真龍王になります。</p>` : ''}
