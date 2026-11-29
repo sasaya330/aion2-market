@@ -175,6 +175,9 @@ main > .rule:first-child { margin-top: 4px; }
 const D = /*DATA*/null;
 const yen = v => v == null ? '-' : Math.round(v).toLocaleString('ja-JP');
 const pct = v => v == null ? '-' : (v > 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
+// サーバー取引所は販売10%＋出品2%（update.py の SELL_FEE・LIST_FEE）。ワールド取引所は販売20%で、出品手数料は資料に書かれていないので0として扱う
+// （出典: aion2hub「December 10, 2025」の更新内容）。サーバー取引所で p で売ったのと同じ手取りになる、ワールド取引所の値段
+const worldAt = p => p == null ? null : Math.ceil(p * 0.88 / 0.80);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const SEC = {materials:'素材', consumables:'消耗品', accessories:'アクセサリー', weapons:'武器', armor:'防具', skins:'外見', other:'その他'};
 const CAT = {'Gathered resources':'採集物', 'Crafting materials':'製作材料', 'Food':'料理', 'Potions & serums':'ポーション',
@@ -574,6 +577,7 @@ function openDetail(i, back) {
       <tr><td>24時間前</td><td>${yen(i.a24)}（${pct(i.c24)}）</td></tr>
       <tr><td>7日前</td><td>${yen(i.f7)}（${pct(i.c7)}）</td></tr>
       <tr><td>直近72時間の中央値</td><td>${yen(i.m72)}</td></tr>
+      <tr><td>ワールド取引所で、今の最安値と同じ手取りになる値段</td><td>${yen(worldAt(i.now))}</td></tr>
       <tr><td>買い時の目安（直近3日で安い方から20%）</td><td>${yen(i.q20)}</td></tr>
     </table>
     <div class="actions" style="margin-top:10px"><button class="btn small" id="dlgWatch">ほしい物に登録</button></div>`;
