@@ -58,6 +58,11 @@ main { padding: 14px 16px calc(env(safe-area-inset-bottom) + 28px); max-width: 9
 .upc { color: var(--up); } .dnc { color: var(--down); }
 .spark { grid-column: 1 / -1; height: 28px; width: 100%; }
 .sec-title { font-weight: 700; margin: 18px 0 8px; }
+.tgrid { display: grid; gap: 4px; margin: 4px 0 2px; }
+.tgrid div { background: var(--card); border-radius: 8px; padding: 6px 0; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.tgrid div b { display: block; font-size: 11px; font-weight: 400; color: var(--sub); }
+.tgrid .lo { background: var(--good-bg); color: var(--good); }
+.tgrid .hi { background: var(--bad-bg); color: var(--bad); }
 details > summary.sec-title { list-style: none; }
 details > summary.sec-title::-webkit-details-marker { display: none; }
 details > summary.sec-title::before { content: '▸'; display: inline-block; width: 1em; color: var(--sub); transition: transform .15s; }
@@ -563,6 +568,27 @@ function openDragon(key) {
   if (!dlg.open) dlg.showModal();
   document.getElementById('dlgClose').onclick = () => dlg.close();
 }
+// 時間帯と曜日の傾向（試験中）。数字は collector.py / update.py の time_pattern が作る
+const H_LABEL = ['0時〜', '4時〜', '8時〜', '12時〜', '16時〜', '20時〜'], W_LABEL = ['月', '火', '水', '木', '金', '土', '日'];
+function sureness(r, v) {
+  const spread = Math.max(...v) - Math.min(...v);
+  if (spread < 1 || r == null) return '差はほぼなし';
+  if (r < 0.6) return '偶然かも（データを2つに分けると傾向がそろわない）';
+  return spread >= 5 ? 'はっきり' : 'そろっているが、差は小さい';
+}
+function timingRow(v, r, labels, title) {
+  const lo = Math.min(...v), hi = Math.max(...v), on = hi - lo >= 1 && r != null && r >= 0.6;  // 偶然かもしれない傾向には色を付けない
+  const cells = v.map((x, n) => `<div class="${on && x === lo ? 'lo' : on && x === hi ? 'hi' : ''}"><b>${labels[n]}</b>${x > 0 ? '+' : ''}${x.toFixed(1)}%</div>`).join('');
+  return `<div class="note" style="margin:10px 0 0"><b>${title}</b>：${sureness(r, v)}</div><div class="tgrid" style="grid-template-columns:repeat(${v.length},1fr)">${cells}</div>`;
+}
+function timingHtml(k) {
+  const t = (D.timing || {})[k];
+  if (!t) return '';
+  return `<div class="sec-title">時間帯と曜日の傾向（試験中）</div>
+    ${t.h ? timingRow(t.h, t.hr, H_LABEL, '時間帯') : '<div class="note">時間帯：データが足りません</div>'}
+    ${t.w ? timingRow(t.w, t.wr, W_LABEL, '曜日') : `<div class="note">曜日：データが足りません（4週間以上必要。今は${t.days}日分）</div>`}
+    <div class="note">前後12時間や前後3日の値段と比べて、何%高いか安いか。傾向がそろっているときだけ、いちばん安い所を緑、いちばん高い所を赤にしています。手数料が12%かかるので、数%の差では売り買いしても得になりにくいです。</div>`;
+}
 function openDetail(i, back) {
   document.getElementById('dlgBody').innerHTML = `<button class="close" id="dlgClose">閉じる</button>${back ? '<button class="close" id="dlgBack" style="float:left;margin-right:8px">← 内訳</button>' : ''}
     <h2>${star(i.k)}${esc(i.ja)}</h2><div class="note">${esc(i.en)}・${esc(i.cat)}</div>
@@ -580,6 +606,7 @@ function openDetail(i, back) {
       <tr><td>直近72時間の中央値</td><td>${yen(i.m72)}</td></tr>
       <tr><td>買い時の目安（直近3日で安い方から20%）</td><td>${yen(i.q20)}</td></tr>
     </table>
+    ${timingHtml(i.k)}
     <div class="actions" style="margin-top:10px"><button class="btn small" id="dlgWatch">ほしい物に登録</button></div>`;
   const dlg = document.getElementById('dlg');
   if (!dlg.open) dlg.showModal();

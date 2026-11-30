@@ -2,11 +2,13 @@
 
 1. 公開中のページから、これまでの値動き（history.json）と日本語名（names.json）を受け取る
    - 初回だけは seed/ の中身を使う
-2. Aion2Market から今の最安値を取り込み、値動きに足す（8日より古い分は捨てる）
+2. Aion2Market から今の最安値を取り込み、値動きに足す（60日より古い分は捨てる）
 3. site/ に index.html・history.json・names.json を書き出す（GitHub Pages がこれを公開する）
 
 外部ライブラリは使わない（GitHub Actions の Python だけで動くように）。
 """
+import bisect
+import gzip
 import json
 import os
 import re
@@ -27,7 +29,7 @@ SERVER = 11503  # バイゼル（AS・天族）
 API = 'https://aion2.exchange/api'
 SECTIONS = ['materials', 'consumables', 'accessories', 'weapons', 'armor', 'skins', 'other']
 SELL_FEE, LIST_FEE = 0.10, 0.02  # 出典: Space4Games「AION 2 Marketplace」2026/10/12
-KEEP_DAYS = 8
+KEEP_DAYS = 60  # 曜日の傾向を出すのに4週間以上の記録が要る
 NAMES_PER_RUN = 80
 JST = timezone(timedelta(hours=9))
 UA = {'User-Agent': 'aion2-guild-market-page/1.0 (hourly)'}
@@ -243,9 +245,61 @@ def dragon_rows(names, price_of, craft_cost, previous, refresh):
     return recipes, dragon_costs(recipes, names, price_of, craft_cost)
 
 
+def _corr(a, b):
+    ma, mb = st.mean(a), st.mean(b)
+    den = (sum((x - ma) ** 2 for x in a) * sum((y - mb) ** 2 for y in b)) ** .5
+    return round(sum((x - ma) * (y - mb) for x, y in zip(a, b)) / den, 2) if den else None
+
+
+def time_pattern(pts):
+    """時間帯（4時間ごと・日本時間）と曜日ごとに、まわりの値段より何%高い・安いか（試験中の機能）。個人用アプリ（collector.py）と同じ計算。
+    pts は [(日本時間の datetime, 最安値)] を古い順に。相場全体がじわじわ下がっていると「朝が高く夜が安い」に見えるので、
+    時間帯は前後12時間の中央値、曜日は前後3日の中央値と比べる。hr・wr は、データを2つに分けて同じ傾向が出るか（相関。1に近いほど確か）。"""
+    ts = [t for t, _ in pts]
+    out = {}
+    halves, every = ({}, {}), {}
+    for t, p in pts:
+        i0, i1 = bisect.bisect_left(ts, t - timedelta(hours=12)), bisect.bisect_right(ts, t + timedelta(hours=12))
+        if i1 - i0 < 18:
+            continue
+        r = p / st.median(q for _, q in pts[i0:i1])
+        b = t.hour // 4
+        halves[t.toordinal() % 2].setdefault(b, []).append(r)   # 日付の奇数・偶数で2つに分ける
+        every.setdefault(b, []).append(r)
+    if all(len(h.get(b, [])) >= 8 for h in halves for b in range(6)):
+        full = [st.median(every[b]) for b in range(6)]
+        out['h'] = [round((x - 1) * 100, 1) for x in full]
+        out['hr'] = _corr(*[[st.median(h[b]) for b in range(6)] for h in halves])
+    byday = {}
+    for t, p in pts:
+        byday.setdefault(t.date(), []).append(p)
+    dmed = {d: st.median(v) for d, v in byday.items() if len(v) >= 12}
+    days = sorted(dmed)
+    halves, every = ({}, {}), {}
+    for d in days:
+        win = [dmed[x] for x in days if abs((x - d).days) <= 3]
+        if len(win) < 6:
+            continue
+        r = dmed[d] / st.median(win)
+        halves[d.isocalendar()[1] % 2].setdefault(d.weekday(), []).append(r)  # 週の奇数・偶数で2つに分ける
+        every.setdefault(d.weekday(), []).append(r)
+    if all(len(h.get(w, [])) >= 2 for h in halves for w in range(7)):
+        full = [st.median(every[w]) for w in range(7)]
+        out['w'] = [round((x - 1) * 100, 1) for x in full]
+        out['wr'] = _corr(*[[st.median(h[w]) for w in range(7)] for h in halves])
+    out['days'] = len(days)
+    return out
+
+
 def main():
     history = load_previous('history.json')       # {key: [[UNIX秒(1時間単位), 最安値, 出品数], ...]}
     names = load_previous('names.json')           # {key: 日本語名}
+    # 2026/11/30 に個人用アプリの記録（約7週間分）から1回だけ作った補充分。公開中の記録に入り終わったら消してよい
+    old = SEED / 'history_old.json.gz'
+    if old.exists():
+        for k, v in json.loads(gzip.decompress(old.read_bytes())).items():
+            have = {p[0] for p in history.get(k, [])}
+            history[k] = sorted(history.get(k, []) + [p for p in v if p[0] not in have])
     for attempt in range(3):  # 相場サイトがときどき止まるので、少し待って取り直す
         try:
             items = fetch_items()
@@ -361,7 +415,8 @@ def main():
     data = dict(stamp=now.astimezone(JST).strftime('%m/%d %H:%M'), built=datetime.now(JST).strftime('%m/%d %H:%M'),
                 capturedIso=now.strftime('%Y-%m-%dT%H:%M:%SZ'), t0Iso=t0.strftime('%Y-%m-%dT%H:%M:%SZ'),
                 items=rows, hist=hist_out, crafts=craft_rows, craftDetail=details, dragon=dragon,
-                steps=step_rows(details, price_of, {ja: k for k, ja in names.items() if ja}))
+                steps=step_rows(details, price_of, {ja: k for k, ja in names.items() if ja}),
+                timing={k: time_pattern([(datetime.fromtimestamp(p[0], JST), p[1]) for p in v]) for k, v in history.items()})
     html = (BASE / 'template.html').read_text(encoding='utf-8')
     html = html.replace('/*DATA*/null', json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/'))
     icon = BASE / 'icon64.b64'
