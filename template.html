@@ -405,9 +405,9 @@ const views = {
     };
     return `<p class="note">行をタップすると、材料の内訳が見られます。手残り＝最安値で売れた場合に、販売手数料10%と出品手数料2%を引いた額 − 費用。</p>
       <div class="sec-title">達人の光るシリーズ</div>
-      <p class="note">Aion2Marketの試算（製作熟練度100が前提）。費用は大成功を重ねて最上位を1個作るまでの平均です。材料から全部作るのと、途中の段の光る品を取引所で買って続きを作るのとで、安い方を出しています（緑の字は買う品）。製作の種類は英語名からの訳です。</p>
+      <p class="note">Aion2Marketの試算（製作熟練度100が前提）。費用は大成功を重ねて最上位を1個作るまでの平均です。材料から全部作るのと、途中の段の光る品を取引所で買って続きを作るのとで、安い方を出しています（緑の字は買う品。その品の出品が8件以下なら⚠を出します）。製作の種類は英語名からの訳です。</p>
       <table class="stack"><tr><th>製作品</th><th>費用</th><th>最安値</th><th>手残り</th></tr>
-      ${D.crafts.map(c => `<tr data-craft="${c[6]}" style="cursor:pointer"><td>${esc(c[0])}<div class="note" style="margin:0">${esc(c[1])}・出品${c[4] ?? '-'}${D.craftDetail && D.craftDetail[c[6]] ? '・<u>内訳を見る</u>' : ''}${c[7] ? `<br><span style="color:var(--good)">${esc(c[7])}を取引所で買って作る</span>` : ''}</div></td><td data-l="費用">${yen(c[2])}</td><td data-l="最安値">${yen(c[3])}</td><td data-l="手残り">${badgeY(c[5])}</td></tr>`).join('')}</table>
+      ${D.crafts.map(c => `<tr data-craft="${c[6]}" style="cursor:pointer"><td>${esc(c[0])}<div class="note" style="margin:0">${esc(c[1])}・出品${c[4] ?? '-'}${D.craftDetail && D.craftDetail[c[6]] ? '・<u>内訳を見る</u>' : ''}${c[7] ? `<br><span style="color:var(--good)">${esc(c[7])}を取引所で買って作る</span>${thinNote(c[7])}` : ''}</div></td><td data-l="費用">${yen(c[2])}</td><td data-l="最安値">${yen(c[3])}</td><td data-l="手残り">${badgeY(c[5])}</td></tr>`).join('')}</table>
       ${stepSection()}
       ${['真龍王', '光る真龍王', '白龍王', '光る白龍王', '冥龍王', '光る冥龍王'].map(dragonTable).join('')}
       <p class="note" style="margin-top:8px">真龍王〜光る冥龍王シリーズの材料費は、AION 2 データベースのレシピ（材料の合計）と今の相場から計算しています。
@@ -505,6 +505,9 @@ document.getElementById('dlg').addEventListener('click', e => {
 });
 const METHOD = { buy: '取引所で買う', craft: '材料から作る', morph: '物質変換' };
 const byJa = Object.fromEntries(D.items.map(i => [i.ja, i]));
+// 取引所で買う品の出品が少ないと、最安値で必要な数をそろえられず、実際の費用は上がる（2番目以降の値段は取れない）
+const THIN = 8;
+const thinNote = name => { const i = byJa[name]; return i && i.lst <= THIN ? `<br><span style="color:var(--bad)">⚠ ${esc(name)}の出品は${i.lst}件だけ。数が足りないと費用は上がります</span>` : ''; };
 // 内訳から値動きのグラフへ移ったとき、「← 内訳」で戻る先
 let dlgBack = null;
 const plink = name => {
@@ -520,7 +523,7 @@ function stepSection() {
     return `<details><summary class="sec-title" style="cursor:pointer">${label}（${rows.length}件）</summary>
       <table class="stack"><tr><th>作る品</th><th>1個の費用</th><th>最安値</th><th>手残り</th></tr>
       ${rows.map(r => `<tr data-craft="${r.top}" style="cursor:pointer"><td>${esc(r.name)}
-        <div class="note" style="margin:0">約${r.per}回作る${r.base ? '（土台：' + esc(r.base) + '×' + r.per + '）' : ''}${r.buy ? `<br><span style="color:var(--good)">${esc(r.buy)}は取引所で買う</span>` : ''}<br>途中で${esc(r.plain)}が約${r.normal}個できる（売らない）</div></td>
+        <div class="note" style="margin:0">約${r.per}回作る${r.base ? '（土台：' + esc(r.base) + '×' + r.per + '）' : ''}${r.buy ? `<br><span style="color:var(--good)">${esc(r.buy)}は取引所で買う</span>${thinNote(r.buy)}` : ''}<br>途中で${esc(r.plain)}が約${r.normal}個できる（売らない）</div></td>
         <td data-l="1個の費用">${yen(r.cost)}${r.costOk ? '' : '＋?'}</td><td data-l="最安値">${r.ps ? yen(r.ps) : '出品なし'}</td><td data-l="手残り">${badgeY(r.net)}</td></tr>`).join('')}</table></details>`;
   };
   return `<div class="sec-title">下のレア度の製作（光る品を1個作るまで）</div>
@@ -540,7 +543,7 @@ function openCraft(key) {
   document.getElementById('dlgBody').innerHTML = `<button class="close" id="dlgClose">閉じる</button>
     <h2>${esc(c[0])}</h2>${chartBtn(key)}
     <div class="note">${esc(c[1])}・製作熟練度100が前提・費用合計 ${yen(c[2])}（取引所の最安値 ${yen(c[3])}）${steps.some(s => s.mats.some(m => m.spike)) ? '・品薄の材料は、ふだんの値段で計算しています' : ''}</div>
-    ${c[7] ? `<div class="rule"><b style="display:inline">いちばん安い道：${esc(c[7])}を取引所で買い、そこから作る（費用 ${yen(c[2])}）</b><br>下の内訳は、材料から全部作る場合です（費用 ${yen(steps.reduce((a, s) => a + s.cost, 0))}）。</div>` : ''}<div class="rule">大成功（次の段階の品ができる）を重ねて、最後の品を1個作るまでの<b style="display:inline">平均</b>です。運が悪いと何倍もかかります。</div>
+    ${c[7] ? `<div class="rule"><b style="display:inline">いちばん安い道：${esc(c[7])}を取引所で買い、そこから作る（費用 ${yen(c[2])}）</b>${thinNote(c[7])}<br>下の内訳は、材料から全部作る場合です（費用 ${yen(steps.reduce((a, s) => a + s.cost, 0))}）。</div>` : ''}<div class="rule">大成功（次の段階の品ができる）を重ねて、最後の品を1個作るまでの<b style="display:inline">平均</b>です。運が悪いと何倍もかかります。</div>
     ${steps.map((s, n) => `<div class="sec-title">${n + 1}. ${esc(s.name)} を約${Math.round(s.attempts)}回作る（費用 ${yen(s.cost)}）</div>
       <div class="note">成功率 ${pctx(s.success)}・大成功 ${pctx(s.combo)}${s.mastery ? '・必要熟練度 ' + s.mastery : ''}</div>
       <div class="scroll"><table class="grid mats"><tr><th>材料</th><th>1回</th><th>合計</th><th>単価</th><th>小計</th><th>手に入れ方</th></tr>
