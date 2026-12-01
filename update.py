@@ -217,22 +217,28 @@ def step_rows(details, price_of, key_of):
     keep = 1 - SELL_FEE - LIST_FEE
     out = []
     for top, steps in details.items():
+        best = None  # 前の段の光る品を1個手に入れるいちばん安い道（費用, 取引所で買う品）
         for n, s in enumerate(steps):
             if not (s.get('attempts') and s.get('success') and s.get('combo')) or 'key' not in s:
+                best = None
                 continue  # 古い形の控え（段の品目IDが無い）
             plain = s['name'].replace('光る', '', 1)
             ps = price_of.get(str(s['key']))
-            base = None
+            base = buy = None
             if n:
                 b = steps[n - 1]
-                # 土台は、取引所で買うのと自分で作る（平均費用）のうち安い方
-                base = min((v for v in (price_of.get(str(b.get('key'))), b.get('tcost')) if v), default=None)
+                # 土台は、取引所で買うのと自分で作る（その段もいちばん安い道で作る）のうち安い方
+                bought = price_of.get(str(b.get('key')))
+                made, made_buy = best or (b.get('tcost'), None)
+                base, buy = (bought, b['name']) if bought and not (made and made <= bought) else (made, made_buy)
             per = 1 / (s['success'] * s['combo'])   # 光る品が1個できるまでの平均回数
             normal = per * s['success'] * (1 - s['combo'])   # その間にできる普通の品の数（売らない）
             cost = (s['cost'] / s['attempts'] + (base or 0)) * per
             cost_ok = not n or base is not None
+            best = (cost, buy) if cost_ok else None
+            # buy＝途中で取引所で買う光る品（いちばん上の段のもの）。無ければ材料から全部作る
             out.append(dict(tier=n + 1, top=top, name=s['name'], plain=plain, base=steps[n - 1]['name'] if n else None,
-                            per=round(per, 1), normal=round(normal, 1), ps=ps, cost=round(cost),
+                            per=round(per, 1), normal=round(normal, 1), ps=ps, cost=round(cost), buy=buy,
                             net=round(ps * keep - cost) if ps and cost_ok else None, costOk=cost_ok))
     out.sort(key=lambda r: r['net'] if r['net'] is not None else -1e18, reverse=True)
     return out
@@ -400,14 +406,21 @@ def main():
     price_of = {str(i['item_key']): i['price'] for i in items if i['listed'] and i['price']}
     recent = {k: [p[1] for p in v if p[0] > stamp - 72 * 3600] for k, v in history.items()}
     totals = reprice(details, price_of, lambda k: st.median(recent[k]) if recent.get(k) else None)
+    steps = step_rows(details, price_of, {ja: k for k, ja in names.items() if ja})
+    # 途中の段の光る品を取引所で買う道（最上段の行）。材料から全部作るより安ければ、見出しの費用にする
+    route = {r['top']: r for r in steps if r['buy'] and r['costOk'] and r['tier'] == len(details[r['top']])}
     craft_rows = []
     for t in crafts.get('targets', []):
         t['cost'] = totals.get(str(t['target_key']), t['cost'])  # 内訳と見出しの費用をそろえる
+        r = route.get(str(t['target_key']))
+        buy = r['buy'] if r and r['cost'] < t['cost'] else None
+        if buy:
+            t['cost'] = r['cost']
         mp = t.get('market_price')
         net = mp * (1 - SELL_FEE - LIST_FEE) - t['cost'] if mp else None
         craft_rows.append([names.get(str(t['target_key'])) or t['name'], SKILL_JA.get(t['skill'], t['skill']),
                            round(t['cost']), mp, t.get('listings'), round(net) if net is not None else None,
-                           str(t['target_key'])])
+                           str(t['target_key']), buy])
     craft_rows.sort(key=lambda r: r[5] if r[5] is not None else -1e18, reverse=True)
     craft_cost = {str(t['target_key']): t['cost'] for t in crafts.get('targets', [])}
     dragon_recipes, dragon = dragon_rows(names, price_of, craft_cost, load_previous('dragon.json'), refresh)
@@ -415,7 +428,7 @@ def main():
     data = dict(stamp=now.astimezone(JST).strftime('%m/%d %H:%M'), built=datetime.now(JST).strftime('%m/%d %H:%M'),
                 capturedIso=now.strftime('%Y-%m-%dT%H:%M:%SZ'), t0Iso=t0.strftime('%Y-%m-%dT%H:%M:%SZ'),
                 items=rows, hist=hist_out, crafts=craft_rows, craftDetail=details, dragon=dragon,
-                steps=step_rows(details, price_of, {ja: k for k, ja in names.items() if ja}),
+                steps=steps,
                 timing={k: time_pattern([(datetime.fromtimestamp(p[0], JST), p[1]) for p in v]) for k, v in history.items()})
     html = (BASE / 'template.html').read_text(encoding='utf-8')
     html = html.replace('/*DATA*/null', json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/'))
