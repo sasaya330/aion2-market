@@ -141,6 +141,7 @@ main > .rule:first-child { margin-top: 4px; }
 @media (max-width: 640px) {
   table.stack tr:first-child { display: none; }
   table.stack tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  table.stack tr:has(td:nth-child(5)) { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 6px; }
   table.stack tr:last-child { border-bottom: 0; }
   table.stack td { border: 0; padding: 0; text-align: left; font-size: 14px; }
   table.stack td:first-child { grid-column: 1 / -1; font-weight: 700; margin-bottom: 4px; }
@@ -185,6 +186,8 @@ const pct = v => v == null ? '-' : (v > 0 ? '+' : '') + (v * 100).toFixed(1) + '
 const worldAt = p => p == null ? null : Math.ceil(p * 0.88 / 0.78);
 const worldCost = c => c == null ? null : Math.ceil(c / 0.78);   // ワールド取引所でこれより高く売れれば、費用 c を上回る
 // 製作品の行に出す、ワールド取引所の2つの目安。price＝サーバー取引所の最安値（無ければ損をしない値段だけ）
+// 利益率＝手残り÷費用。費用が一部不明の行は割合が実際より良く見えるので出さない。
+const rate = (net, cost, ok = true) => ok && net != null && cost ? `<span class="badge ${net >= 0 ? 'pos' : 'neg'}">${pct(net / cost)}</span>` : '-';
 const worldLine = (cost, price) => {
   const same = price ? worldAt(price) : null;
   return `ワールド取引所なら：${same ? `<b>${yen(same)}</b>より上でサーバーより得（` : ''}${yen(worldCost(cost))}より上なら利益${same ? '）' : ''}`;
@@ -405,15 +408,15 @@ const views = {
         ${esc((rows[0].base || '').split('の')[0])}を土台にして作り直します（失敗しない・強化値と刻印は引き継がれる）。
         下の材料費は、土台（取引所で買うか、真龍王から順に作るかの安い方）＋この段の材料です。移し替えで作った品は本人専用になるため、取引所には出ません。</div>`;
       return `<details ${n < 2 ? 'open' : ''}><summary class="sec-title" style="cursor:pointer">${esc(series)}シリーズ（${rows.length}件）</summary>${warn}
-        <table class="stack"><tr><th>製作品</th><th>材料費</th><th>最安値</th><th>手残り</th></tr>
+        <table class="stack"><tr><th>製作品</th><th>材料費</th><th>最安値</th><th>手残り</th><th>利益率</th></tr>
         ${rows.map(r => `<tr data-dragon="${r.key}" style="cursor:pointer"><td>${esc(r.name)}<div class="note" style="margin:0">${r.complete ? '' : '材料の値段が一部不明・'}<u>材料を見る</u>${r.complete && r.series === '真龍王' ? '<br>' + worldLine(r.cost, r.price) : ''}</div></td>
-          <td data-l="材料費">${yen(r.cost)}${r.complete ? '' : '＋?'}</td><td data-l="最安値">${r.price ? yen(r.price) : '出品なし'}</td><td data-l="手残り">${badgeY(r.net)}</td></tr>`).join('')}</table></details>`;
+          <td data-l="材料費">${yen(r.cost)}${r.complete ? '' : '＋?'}</td><td data-l="最安値">${r.price ? yen(r.price) : '出品なし'}</td><td data-l="手残り">${badgeY(r.net)}</td><td data-l="利益率">${rate(r.net, r.cost, r.complete)}</td></tr>`).join('')}</table></details>`;
     };
     return `<p class="note">行をタップすると、材料の内訳が見られます。手残り＝最安値で売れた場合に、販売手数料10%と出品手数料2%を引いた額 − 費用。<br>「ワールド取引所なら」のあとの2つの値段：「サーバーより得」は、サーバー取引所の最安値で売ったときより手取りが多くなる値段（最安値×0.88÷0.78）。「利益」は、販売手数料20%と出品手数料2%を引いても費用を上回る値段（費用÷0.78）です。</p>
       <div class="sec-title">達人の光るシリーズ</div>
       <p class="note">Aion2Marketの試算（製作熟練度100が前提）。費用は大成功を重ねて最上位を1個作るまでの平均です。材料から全部作るのと、途中の段の光る品を取引所で買って続きを作るのとで、安い方を出しています（緑の字は買う品。その品の出品が8件以下なら⚠を出します）。製作の種類は英語名からの訳です。</p>
-      <table class="stack"><tr><th>製作品</th><th>費用</th><th>最安値</th><th>手残り</th></tr>
-      ${D.crafts.map(c => `<tr data-craft="${c[6]}" style="cursor:pointer"><td>${esc(c[0])}<div class="note" style="margin:0">${esc(c[1])}・出品${c[4] ?? '-'}${D.craftDetail && D.craftDetail[c[6]] ? '・<u>内訳を見る</u>' : ''}${c[7] ? `<br><span style="color:var(--good)">${esc(c[7])}を取引所で買って作る</span>${thinNote(c[7])}` : ''}<br>${worldLine(c[2], c[3])}</div></td><td data-l="費用">${yen(c[2])}</td><td data-l="最安値">${yen(c[3])}</td><td data-l="手残り">${badgeY(c[5])}</td></tr>`).join('')}</table>
+      <table class="stack"><tr><th>製作品</th><th>費用</th><th>最安値</th><th>手残り</th><th>利益率</th></tr>
+      ${D.crafts.map(c => `<tr data-craft="${c[6]}" style="cursor:pointer"><td>${esc(c[0])}<div class="note" style="margin:0">${esc(c[1])}・出品${c[4] ?? '-'}${D.craftDetail && D.craftDetail[c[6]] ? '・<u>内訳を見る</u>' : ''}${c[7] ? `<br><span style="color:var(--good)">${esc(c[7])}を取引所で買って作る</span>${thinNote(c[7])}` : ''}<br>${worldLine(c[2], c[3])}</div></td><td data-l="費用">${yen(c[2])}</td><td data-l="最安値">${yen(c[3])}</td><td data-l="手残り">${badgeY(c[5])}</td><td data-l="利益率">${rate(c[5], c[2])}</td></tr>`).join('')}</table>
       ${stepSection()}
       ${['真龍王', '光る真龍王', '白龍王', '光る白龍王', '冥龍王', '光る冥龍王'].map(dragonTable).join('')}
       <p class="note" style="margin-top:8px">真龍王〜光る冥龍王シリーズの材料費は、AION 2 データベースのレシピ（材料の合計）と今の相場から計算しています。
@@ -527,10 +530,10 @@ function stepSection() {
   const table = (tier, label) => {
     const rows = D.steps.filter(r => r.tier === tier);
     return `<details><summary class="sec-title" style="cursor:pointer">${label}（${rows.length}件）</summary>
-      <table class="stack"><tr><th>作る品</th><th>1個の費用</th><th>最安値</th><th>手残り</th></tr>
+      <table class="stack"><tr><th>作る品</th><th>1個の費用</th><th>最安値</th><th>手残り</th><th>利益率</th></tr>
       ${rows.map(r => `<tr data-craft="${r.top}" style="cursor:pointer"><td>${esc(r.name)}
         <div class="note" style="margin:0">約${r.per}回作る${r.base ? '（土台：' + esc(r.base) + '×' + r.per + '）' : ''}${r.buy ? `<br><span style="color:var(--good)">${esc(r.buy)}は取引所で買う</span>${thinNote(r.buy)}` : ''}<br>途中で${esc(r.plain)}が約${r.normal}個できる（売らない）${r.costOk ? '<br>' + worldLine(r.cost, r.ps) : ''}</div></td>
-        <td data-l="1個の費用">${yen(r.cost)}${r.costOk ? '' : '＋?'}</td><td data-l="最安値">${r.ps ? yen(r.ps) : '出品なし'}</td><td data-l="手残り">${badgeY(r.net)}</td></tr>`).join('')}</table></details>`;
+        <td data-l="1個の費用">${yen(r.cost)}${r.costOk ? '' : '＋?'}</td><td data-l="最安値">${r.ps ? yen(r.ps) : '出品なし'}</td><td data-l="手残り">${badgeY(r.net)}</td><td data-l="利益率">${rate(r.net, r.cost, r.costOk)}</td></tr>`).join('')}</table></details>`;
   };
   return `<div class="sec-title">下のレア度の製作（光る品を1個作るまで）</div>
     <p class="note">達人の光るシリーズの途中の段を、光る品を1個作る前提で見たものです。作ると普通の品ができ、大成功（約25%）で光る品になります。
